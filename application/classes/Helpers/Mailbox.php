@@ -74,7 +74,7 @@ abstract class Helpers_Mailbox
      * Records which DRAMS user sent an email from the shared account.
      * A logging failure must never make a delivered email look unsent.
      */
-    private static function log_sent($to, $cc, $subject, array $attachments, $sent, $error)
+    private static function log_sent($to, $cc, $subject, array $attachments, $sent, $error, $body, $requested_by)
     {
         try {
             $user = ORM::factory('User', Auth::instance()->get_user());
@@ -82,7 +82,7 @@ abstract class Helpers_Mailbox
             foreach ($attachments as $file) {
                 $names[] = $file['name'];
             }
-            DB::insert('mailbox_sent_log', array('user_id', 'username', 'to_emails', 'cc_emails', 'subject', 'attachments', 'status', 'error', 'ip_address', 'sent_at'))
+            $inserted = DB::insert('mailbox_sent_log', array('user_id', 'username', 'to_emails', 'cc_emails', 'subject', 'attachments', 'status', 'error', 'ip_address', 'sent_at'))
                 ->values(array(
                     (int) $user->id,
                     (string) $user->username,
@@ -96,9 +96,28 @@ abstract class Helpers_Mailbox
                     date('Y-m-d H:i:s'),
                 ))
                 ->execute();
+            // Saved separately, so the entry above survives if these columns
+            // have not been added yet (docs/sql/mailbox_sent_log.sql)
+            DB::update('mailbox_sent_log')->set(array('body' => (string) $body))
+                ->where('id', '=', $inserted[0])
+                ->execute();
+            if ((string) $requested_by !== '') {
+                DB::update('mailbox_sent_log')->set(array('rqtbyname' => mb_substr($requested_by, 0, 250, 'UTF-8')))
+                    ->where('id', '=', $inserted[0])
+                    ->execute();
+            }
         } catch (Exception $e) {
             Kohana::$log->add(Log::ERROR, 'Mailbox sent log failed: ' . $e->getMessage());
         }
+    }
+
+    /** The saved message of one log entry, or '' when none was saved. */
+    public static function sent_log_entry($id)
+    {
+        return DB::select()->from('mailbox_sent_log')
+            ->where('id', '=', (int) $id)
+            ->execute()
+            ->current();
     }
 
     /**
@@ -136,8 +155,11 @@ abstract class Helpers_Mailbox
                 ->where('to_emails', 'LIKE', $like)
                 ->or_where('cc_emails', 'LIKE', $like)
                 ->or_where('subject', 'LIKE', $like)
-                ->or_where('attachments', 'LIKE', $like)
-                ->where_close();
+                ->or_where('attachments', 'LIKE', $like);
+            if (DB::query(Database::SELECT, "SHOW COLUMNS FROM mailbox_sent_log LIKE 'rqtbyname'")->execute()->count()) {
+                $query->or_where('rqtbyname', 'LIKE', $like);
+            }
+            $query->where_close();
         }
         if (!empty($filters['user'])) {
             $query->where('username', '=', $filters['user']);
@@ -414,7 +436,7 @@ abstract class Helpers_Mailbox
      * $attachments: array of array('path' => tmp path, 'name' => original name).
      * Returns TRUE or the PHPMailer error string.
      */
-    public static function send($to, $cc, $subject, $body, $attachments = array(), $in_reply_to = '', $references = '')
+    public static function send($to, $cc, $subject, $body, $attachments = array(), $in_reply_to = '', $references = '', $log_body = NULL, $requested_by = '')
     {
         $mail = new PHPMailer();
         $mail->CharSet = 'UTF-8';
@@ -439,7 +461,7 @@ abstract class Helpers_Mailbox
         }
 
         $sent = $mail->Send();
-        self::log_sent($to, $cc, $subject, $attachments, $sent, $mail->ErrorInfo);
+        self::log_sent($to, $cc, $subject, $attachments, $sent, $mail->ErrorInfo, $log_body !== NULL ? $log_body : $body, $requested_by);
         Model_ErrorLog::log(
             'mailbox_send',
             $sent ? 'Mailbox email sent' : 'Mailbox email failed: ' . $mail->ErrorInfo,

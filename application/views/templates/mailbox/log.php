@@ -22,7 +22,7 @@ $page_url = function ($p) use ($active) {
         <div class="mb-main">
             <div class="mb-toolbar">
                 <form class="form-inline" method="get" action="<?php echo URL::site('mailbox/log'); ?>">
-                    <input type="text" class="form-control input-sm" name="q" value="<?php echo HTML::chars($filters['q']); ?>" placeholder="Recipient, subject, file">
+                    <input type="text" class="form-control input-sm" name="q" value="<?php echo HTML::chars($filters['q']); ?>" placeholder="Recipient, subject, file, requested by">
                     <select class="form-control input-sm" name="user">
                         <option value="">All users</option>
                         <?php foreach ($users as $username) { ?>
@@ -60,7 +60,7 @@ $page_url = function ($p) use ($active) {
                     <table class="table table-hover">
                         <thead>
                             <tr>
-                                <th>Date</th><th>Sent by</th><th>To / Cc</th><th>Subject</th><th>Attachments</th><th>Status</th>
+                                <th>Date</th><th>Sent by</th><th>Requested By</th><th>To / Cc</th><th>Subject</th><th>Attachments</th><th>Status</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -68,11 +68,17 @@ $page_url = function ($p) use ($active) {
                                 <tr>
                                     <td style="white-space:nowrap;"><?php echo date('d M Y g:i A', strtotime($row['sent_at'])); ?></td>
                                     <td title="IP <?php echo HTML::chars($row['ip_address']); ?>"><?php echo HTML::chars($row['username']); ?></td>
+                                    <td style="word-break:break-word;"><?php echo !empty($row['rqtbyname']) ? HTML::chars($row['rqtbyname']) : '&ndash;'; ?></td>
                                     <td style="word-break:break-word;">
                                         <?php echo HTML::chars($row['to_emails']); ?>
                                         <?php if ($row['cc_emails'] !== '') { ?><br><small>Cc: <?php echo HTML::chars($row['cc_emails']); ?></small><?php } ?>
                                     </td>
-                                    <td style="word-break:break-word;"><?php echo HTML::chars($row['subject']); ?></td>
+                                    <td style="word-break:break-word;">
+                                        <?php echo HTML::chars($row['subject']); ?>
+                                        <?php if (!empty($row['body'])) { ?>
+                                            <br><a href="<?php echo URL::site('mailbox/log_body') . '?id=' . (int) $row['id']; ?>" target="_blank"><i class="fa fa-eye"></i> View message</a>
+                                        <?php } ?>
+                                    </td>
                                     <td style="word-break:break-word;"><?php echo HTML::chars($row['attachments']); ?></td>
                                     <td>
                                         <?php if ($row['status'] === 'sent') { ?>

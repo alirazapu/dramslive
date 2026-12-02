@@ -1931,7 +1931,7 @@ class Controller_Adminrequest extends Controller_Working
      * controller does — used for non-bulk types (3, 4) where we still
      * want a useful body preview built from email_templates.body_txt.
      */
-    private function _apply_template_placeholders($text, array $post)
+    public static function _apply_template_placeholders($text, array $post)
     {
         if ($text === '') return '';
         $mobiles = isset($post['mobiles']) ? (array) $post['mobiles'] : array();

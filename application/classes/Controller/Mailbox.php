@@ -102,6 +102,28 @@ class Controller_Mailbox extends Controller_Working
         $this->template->content = $view;
     }
 
+    /** The message of one Sent Log entry, opened in a new tab. */
+    public function action_log_body()
+    {
+        if (!Helpers_Mailbox::can_view_log()) {
+            $this->redirect('mailbox');
+        }
+        $row = Helpers_Mailbox::sent_log_entry(Arr::get($_GET, 'id', 0));
+        if (empty($row['body'])) {
+            throw HTTP_Exception::factory(404, 'No message was saved for this entry');
+        }
+        $this->auto_render = FALSE;
+        // The sandboxed frame stops anything in the message from running
+        $this->response->body('<!doctype html><meta charset="utf-8"><title>' . HTML::chars($row['subject']) . '</title>'
+            . '<body style="font-family:Arial,sans-serif;font-size:14px;margin:16px;">'
+            . '<h3>' . HTML::chars($row['subject']) . '</h3>'
+            . '<p>To: ' . HTML::chars($row['to_emails'])
+            . ($row['cc_emails'] !== '' ? '<br>Cc: ' . HTML::chars($row['cc_emails']) : '')
+            . (!empty($row['rqtbyname']) ? '<br>Requested by: ' . HTML::chars($row['rqtbyname']) : '')
+            . '<br>Sent by ' . HTML::chars($row['username']) . ' on ' . date('d M Y g:i A', strtotime($row['sent_at'])) . '</p>'
+            . '<iframe sandbox style="width:100%;height:70vh;border:1px solid #ddd;" srcdoc="' . HTML::chars($row['body']) . '"></iframe>');
+    }
+
     /** How much has been sent against Gmail's limit. Access is checked in before(). */
     public function action_usage()
     {
@@ -177,6 +199,7 @@ class Controller_Mailbox extends Controller_Working
         $form = array(
             'to' => '', 'cc' => '', 'subject' => '', 'body' => '',
             'in_reply_to' => '', 'references' => '',
+            'is_html' => FALSE, 'txt_name' => '', 'rqtbyname' => '',
         );
         $error = '';
         $folder = Helpers_Mailbox::folder_key(Arr::get($_GET, 'folder', 'inbox'));
@@ -201,6 +224,34 @@ class Controller_Mailbox extends Controller_Working
             ->set('error', $error);
     }
 
+    /** AJAX: formats To, Subject and Body for the compose form. Sends nothing. */
+    public function action_autofill()
+    {
+        $this->auto_render = FALSE;
+        if ($this->request->method() !== Request::POST || !Security::check(Arr::get($_POST, 'csrf'))) {
+            $result = array('errors' => array('Your session token expired. Reload the page.'));
+        } else {
+            try {
+                $result = Helpers_MailTemplate::build($_POST);
+            } catch (Exception $e) {
+                Kohana::$log->add(Log::ERROR, 'Mailbox autofill failed: ' . $e->getMessage());
+                $result = array('errors' => array('Could not format this email.'));
+            }
+        }
+        $this->response->headers('Content-Type', 'application/json');
+        $this->response->body(json_encode($result));
+    }
+
+    /** AJAX: names already used in "Requested By", for the compose suggestions. */
+    public function action_requested_by()
+    {
+        $this->auto_render = FALSE;
+        $term = trim((string) Arr::get($_GET, 'term', ''));
+        $names = $term !== '' ? Model_Multirequest::requested_by_names($term) : array();
+        $this->response->headers('Content-Type', 'application/json');
+        $this->response->body(json_encode($names));
+    }
+
     public function action_send()
     {
         if ($this->request->method() !== Request::POST) {
@@ -214,10 +265,21 @@ class Controller_Mailbox extends Controller_Working
             'body'        => (string) Arr::get($_POST, 'body', ''),
             'in_reply_to' => trim((string) Arr::get($_POST, 'in_reply_to', '')),
             'references'  => trim((string) Arr::get($_POST, 'references', '')),
+            'is_html'     => FALSE,
+            'txt_name'    => '',
+            'rqtbyname'   => trim((string) Arr::get($_POST, 'rqtbyname', '')),
         );
+        $txt_name = (string) Arr::get($_POST, 'txt_name', '');
 
         $error = '';
-        if (!Security::check(Arr::get($_POST, 'csrf'))) {
+        $token_ok = Security::check(Arr::get($_POST, 'csrf'));
+        // The compose page renders an HTML body as markup, so never accept that
+        // from a post without a valid token
+        if ($token_ok && Arr::get($_POST, 'is_html') === '1') {
+            $form['is_html'] = TRUE;
+            $form['txt_name'] = preg_match('/^\d+\.txt$/', $txt_name) ? $txt_name : '';
+        }
+        if (!$token_ok) {
             $error = 'Your session token expired. Please send again.';
         } elseif (($bad = $this->invalid_addresses($form['to'], TRUE)) !== '') {
             $error = 'Invalid "To" address: ' . $bad;
@@ -234,13 +296,28 @@ class Controller_Mailbox extends Controller_Working
 
         if ($error === '') {
             // Plain-text body sent as HTML, so line breaks survive
-            $html = '<div style="font-family:Arial,sans-serif;font-size:14px;">'
-                . nl2br(htmlspecialchars($form['body'], ENT_QUOTES, 'UTF-8')) . '</div>';
+            // An auto-formatted body is already HTML (telco formats use tables)
+            $content = $form['is_html'] ? $form['body'] : nl2br(htmlspecialchars($form['body'], ENT_QUOTES, 'UTF-8'));
+
+            $text_file = '';
+            $log_body = NULL;
+            if ($form['txt_name'] !== '') {
+                // The log keeps the attached text too, as the email itself only has the reference
+                $log_body = 'FIR No: ADM-' . (int) $form['txt_name'] . '<hr>Text sent in ' . $form['txt_name'] . ':<br>' . $content;
+                $text_file = Helpers_MailTemplate::text_file($content);
+                $attachments[] = array('path' => $text_file, 'name' => $form['txt_name']);
+                $content = 'FIR No: ADM-' . (int) $form['txt_name'];
+            }
+
+            $html = '<div style="font-family:Arial,sans-serif;font-size:14px;">' . $content . '</div>';
             // Header values must not carry line breaks into the SMTP headers
             $in_reply_to = preg_replace('/[\r\n]+/', ' ', $form['in_reply_to']);
             $references = preg_replace('/[\r\n]+/', ' ', $form['references']);
 
-            $sent = Helpers_Mailbox::send($form['to'], $form['cc'], $form['subject'], $html, $attachments, $in_reply_to, $references);
+            $sent = Helpers_Mailbox::send($form['to'], $form['cc'], $form['subject'], $html, $attachments, $in_reply_to, $references, $log_body, $form['rqtbyname']);
+            if ($text_file !== '') {
+                @unlink($text_file);
+            }
             if ($sent === TRUE) {
                 Session::instance()->set('mailbox_success', 'Email sent to ' . $form['to']);
                 $this->redirect('mailbox?folder=sent');

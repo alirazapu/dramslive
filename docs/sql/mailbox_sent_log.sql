@@ -14,3 +14,9 @@ CREATE TABLE IF NOT EXISTS `mailbox_sent_log` (
     PRIMARY KEY (`id`),
     KEY `idx_sent_at` (`sent_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- Message text, shown by "View" on the Sent Log. Run once.
+ALTER TABLE `mailbox_sent_log` ADD COLUMN `body` MEDIUMTEXT NULL AFTER `subject`;
+
+-- "Requested By" name from Mailbox Compose. Run once.
+ALTER TABLE `mailbox_sent_log` ADD COLUMN `rqtbyname` VARCHAR(250) NOT NULL DEFAULT '' AFTER `username`;
