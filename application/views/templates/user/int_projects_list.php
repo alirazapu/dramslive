@@ -41,7 +41,7 @@
                     <div id="blocktohide">
                         <div class="col-sm-4" >
                             <div class="form-group">
-                                <label class="control-label">Project Name.<span class="text-danger">(*)</span></label>
+                                <label class="control-label">Project Name</label>
                                 <input type="text" class="form-control" name="pname" id="pname"
                                        placeholder="Enter Project Name" value="<?php echo (!empty($post['pname']) ? $post['pname'] : ''); ?>" >
                             </div>
@@ -296,9 +296,6 @@
 
     $("#search_form").validate({
         rules: {
-            pname: {
-                required: true,
-            },
             reqbyregion: {
                 required: true,
             },
@@ -313,9 +310,6 @@
             },
         },
         messages: {
-            pname: {
-                required: "Enter Project Name",
-            },
             reqbyregion: {
                 required: "Please Select Region",
             },

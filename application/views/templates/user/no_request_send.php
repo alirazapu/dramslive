@@ -87,6 +87,7 @@
                                         <th class="no-sort">Region</th>
                                         <th class="no-sort">Posting</th>                                        
                                         <th>Total Request</th>
+                                        <th class="no-sort">Request Types</th>
                                         <th class="no-sort">View Detail</th>
                                     </tr>
                                 </thead>
@@ -100,6 +101,7 @@
                                         <th>region</th>
                                         <th>Posting</th>                                        
                                         <th>Total Request</th>
+                                        <th>Request Types</th>
                                         <th>View Detail</th>
                                     </tr>
                                 </tfoot>

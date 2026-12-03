@@ -849,9 +849,31 @@ class Controller_Userreports extends Controller_Working {
                     $output['iTotalDisplayRecords'] = $rows_count;
                 }
                 if (isset($profiles) && sizeof($profiles) > 0) {
+                    $profiles = is_object($profiles) ? $profiles->as_array() : $profiles;
+                    /* Request type breakdown for all users on this page, in one query */
+                    $breakdown = $data->no_request_send_type_breakdown($post, array_column($profiles, 'user_id'));
                     foreach ($profiles as $item) {
 
                         $user_id = ( isset($item['user_id']) ) ? $item['user_id'] : 'NA';
+                        $user_id_en = Helpers_Utilities::encrypted_key($item['user_id'], 'encrypt');
+
+                        /* Each request type with its count; clicking opens that type's request list */
+                        $type_rows = '';
+                        if (!empty($breakdown[$item['user_id']])) {
+                            foreach ($breakdown[$item['user_id']] as $type) {
+                                $type_rows .= '<form class="ipf-form" style="margin:0 0 3px 0;" action="' . URL::site('userreports/no_request_send_detail/') . '" method="POST">'
+                                        . '<input type="hidden" name="userid" value="' . $user_id_en . '">'
+                                        . '<input type="hidden" name="request_type" value="' . Helpers_Utilities::encrypted_key($type['type_id'], 'encrypt') . '">'
+                                        . '<input type="hidden" name="sdate" value="' . $sdate . '">'
+                                        . '<input type="hidden" name="edate" value="' . $edate . '">'
+                                        . '<button type="submit" class="btn btn-link btn-xs" style="padding:0;" title="View requests">'
+                                        . htmlspecialchars($type['type_name']) . '</button>'
+                                        . ' <span class="badge bg-blue">' . (int) $type['count'] . '</span>'
+                                        . '</form>';
+                            }
+                        } else {
+                            $type_rows = 'NA';
+                        }
 
                         $user_name = ( isset($item['user_id']) ) ? Helpers_Utilities::get_user_name($item['user_id']) : 'NA';
                         $user_role_name = (isset($item['user_id']) ) ? Helpers_Utilities::get_user_role_name($item['user_id']) : 'N/A';
@@ -874,6 +896,7 @@ class Controller_Userreports extends Controller_Working {
                             $user_region,
                             $user_posting,
                             $count,
+                            $type_rows,
                             $member_name_link
                         );
 

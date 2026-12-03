@@ -2325,6 +2325,41 @@ class Model_Userreport {
         }
     }
 
+    /*
+     * Request type breakdown for a set of users (same date filter as no_request_send).
+     * Returns array( user_id => array( array('type_id'=>, 'type_name'=>, 'count'=>), ... ) )
+     */
+    public static function no_request_send_type_breakdown($data, $user_ids) {
+        $user_ids = array_filter(array_map('intval', (array) $user_ids));
+        if (empty($user_ids)) {
+            return array();
+        }
+        $where_date = " ";
+        if (!empty($data['sdate']) && !empty($data['edate'])) {
+            $start_date = date('Y-m-d', strtotime($data['sdate'])) . " 00:00:00";
+            $end_date = date('Y-m-d', strtotime($data['edate'])) . " 23:59:59";
+            $where_date = " and (t1.created_at >= '{$start_date}' and t1.created_at <= '{$end_date}') ";
+        }
+        $ids = implode(',', $user_ids);
+        $sql = "SELECT t1.user_id, t1.user_request_type_id, t3.email_type_name as type_name, COUNT(*) as count
+                FROM user_request as t1
+                left join email_templates_type as t3 on t3.id = t1.user_request_type_id
+                where t1.user_id IN ({$ids})
+                {$where_date}
+                GROUP BY t1.user_id, t1.user_request_type_id
+                ORDER BY t1.user_id, count desc";
+        $rows = DB::query(Database::SELECT, $sql)->execute()->as_array();
+        $out = array();
+        foreach ($rows as $r) {
+            $out[$r['user_id']][] = array(
+                'type_id' => $r['user_request_type_id'],
+                'type_name' => !empty($r['type_name']) ? $r['type_name'] : 'Unknown',
+                'count' => $r['count'],
+            );
+        }
+        return $out;
+    }
+
     /* Number of Request Send Ajax Call Data */
 
     public function no_request_send_detail($data, $count, $userid, $request_type) {
