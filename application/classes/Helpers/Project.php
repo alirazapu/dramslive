@@ -6,7 +6,7 @@ defined('SYSPATH') or die('No direct script access.');
  * Project access rules
  *
  * - Admin and Development Tech Support see and manage every project.
- * - Admin and regional tech support users with the "Project Management"
+ * - Admin, regional and district tech support users with the "Project Management"
  *   right (Access Control List) can create projects; users with the right
  *   manage members of the projects they created.
  * - Everyone else sees only projects they created or are assigned to.
@@ -15,8 +15,8 @@ class Helpers_Project {
 
     const RIGHT_INTERNAL_NAME = 'project_management';
 
-    /* roles allowed to create projects: 1 = admin, 4 = regional tech support (rts) */
-    public static $create_roles = array(1, 4);
+    /* roles allowed to create projects: 1 = admin, 4 = regional tech support (rts), 6 = district tech support (dts) */
+    public static $create_roles = array(1, 4, 6);
 
     /* admin (permission 1) and development tech support (permission 5) */
     public static function is_super_user($user_id) {
