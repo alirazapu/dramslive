@@ -228,6 +228,9 @@ $user_id=$login_user->id;
             <div class="box">
                 <div class="box-header">
                     <h3 class="box-title"><i class="fa fa-search"></i> Request Status</h3>
+                    <div class="box-tools pull-right">
+                        <button type="button" class="btn btn-success btn-sm" onclick="exportRequestStatus()" title="Export the records matching the current search to Excel"><i class="fa fa-file-excel-o"></i> Export to Excel</button>
+                    </div>
                 </div>
                 <?php
                 if (!empty($message)) {
@@ -433,6 +436,24 @@ $user_id=$login_user->id;
     $("#fixerror").submit();
     //alert($("#receivedbody").val());
     }
+    // Export what the grid currently shows: Advance Search filters (kept in
+    // the session server-side) plus the grid's search box text.
+    function exportRequestStatus() {
+        var settings = objDT.fnSettings();
+        var total = settings.fnRecordsDisplay();
+        var maxRows = <?php echo Controller_Userrequest::REQUEST_STATUS_EXPORT_MAX_ROWS; ?>;
+        if (total <= 0) {
+            swal("Nothing to export", "No records match the current search.", "info");
+            return;
+        }
+        if (total > maxRows) {
+            swal("Too many records", "The current search has " + total.toLocaleString() + " records. Please narrow it to " + maxRows.toLocaleString() + " or fewer (e.g. search by username or set a date range).", "warning");
+            return;
+        }
+        var search = settings.oPreviousSearch.sSearch || '';
+        window.location.href = '<?php echo URL::site('userrequest/request_status_export', TRUE); ?>?sSearch=' + encodeURIComponent(search);
+    }
+
     function clearSearch() {
         window.location.href = '<?php echo URL::site('userrequest/request_status', TRUE); ?>';
     }    

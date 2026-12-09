@@ -306,7 +306,145 @@ class Controller_Userrequest extends Controller_Working {
         }
     }
 
-    //update user request status 
+    /*
+     * Export the Request Status grid (request_status) to Excel.
+     * Uses the same filters as the grid: the Advance Search fields stored in
+     * the session plus the grid's search box (sSearch, passed in the URL).
+     * Every cell is written as text so MSISDNs, CNICs and IMEIs keep all
+     * their digits instead of turning into scientific notation.
+     */
+    const REQUEST_STATUS_EXPORT_MAX_ROWS = 20000;
+
+    public function action_request_status_export() {
+        try {
+            if (Helpers_Utilities::chek_role_access($this->role_id, 14) != 1) {
+                $this->template->content = View::factory('templates/user/access_denied');
+                return;
+            }
+
+            $post = Session::instance()->get('request_status_post', array());
+            $post['sSearch'] = $this->request->query('sSearch');
+            // No paging, default ordering (newest first)
+            unset($post['iDisplayStart'], $post['iDisplayLength'], $post['iSortCol_0'], $post['sSortDir_0']);
+            $post = Helpers_Utilities::remove_injection($post);
+
+            $data = new Model_Userrequest;
+            $rows_count = (int) $data->user_request_status($post, 'true');
+            if ($rows_count > self::REQUEST_STATUS_EXPORT_MAX_ROWS) {
+                $this->auto_render = FALSE;
+                echo 'Too many records to export (' . number_format($rows_count) . '). '
+                    . 'Please narrow the search to ' . number_format(self::REQUEST_STATUS_EXPORT_MAX_ROWS) . ' records or fewer and try again. '
+                    . '<a href="' . URL::site('userrequest/request_status') . '">Back</a>';
+                return;
+            }
+            $profiles = $data->user_request_status($post, 'false');
+
+            $user_ids = array();
+            $person_ids = array();
+            foreach ($profiles as $item) {
+                if (!empty($item['user_id'])) {
+                    $user_ids[] = $item['user_id'];
+                }
+                if (!empty($item['concerned_person_id'])) {
+                    $person_ids[] = $item['concerned_person_id'];
+                }
+            }
+            $user_names_map = Helpers_Utilities::get_user_names_by_ids($user_ids);
+            $person_names_map = Helpers_Person::get_person_names_by_ids($person_ids);
+            $companies_map = Helpers_Utilities::get_companies_map_by_mnc();
+
+            $email_status_names = array(0 => 'Request in Queue', 1 => 'Request Send', 2 => 'Email Received', 3 => 'Email Sending Error', 4 => 'Request Rejected');
+            $nadra_status_names = array(0 => 'Request In Queue', 1 => 'Request Send', 2 => 'Request Completed', 3 => 'Request Cancelled');
+            $processing_names = array(1 => 'Format Error', 2 => 'No Data', 3 => 'Parsing Error', 4 => 'Waiting Parsing', 5 => 'Parsing completed', 6 => 'Partially Parsed', 7 => 'Marked Complete', 8 => 'No Data Found');
+
+            $headers = array('Request ID', 'Reference No', 'User', 'Request Type', 'Company', 'Requested Value', 'Person', 'Date', 'E-Mail Status', 'Reply', 'Status');
+
+            set_time_limit(300);
+            // Loads the PHPExcel autoloader as a side effect
+            new Spreadsheet();
+            PHPExcel_Settings::setCacheStorageMethod(PHPExcel_CachedObjectStorageFactory::cache_in_memory_gzip);
+            $excel = new PHPExcel();
+            $sheet = $excel->getActiveSheet();
+            $sheet->setTitle('Request Status');
+
+            foreach ($headers as $col => $title) {
+                $sheet->setCellValueExplicitByColumnAndRow($col, 1, $title, PHPExcel_Cell_DataType::TYPE_STRING);
+            }
+            $last_col = PHPExcel_Cell::stringFromColumnIndex(count($headers) - 1);
+            $sheet->getStyle('A1:' . $last_col . '1')->getFont()->setBold(TRUE);
+            $sheet->freezePane('A2');
+
+            $row_no = 2;
+            foreach ($profiles as $item) {
+                $request_type_id = isset($item['user_request_type_id']) ? (int) $item['user_request_type_id'] : 0;
+                $status = isset($item['status']) ? (int) $item['status'] : 0;
+                $processing_index = isset($item['processing_index']) ? (int) $item['processing_index'] : 0;
+                $concerned_person_id = isset($item['concerned_person_id']) ? (int) $item['concerned_person_id'] : 0;
+
+                if ($request_type_id == 8) {
+                    $email_status = isset($nadra_status_names[$status]) ? $nadra_status_names[$status] : '';
+                    $reply = '';
+                    $system_status = ($status == 1) ? 'Response waiting' : 'Processed';
+                } else {
+                    $email_status = isset($email_status_names[$status]) ? $email_status_names[$status] : '';
+                    if ($status == 3 && ($request_type_id == 10 || $request_type_id == 12)) {
+                        $email_status = 'Request Cancelled';
+                    }
+                    $reply = ($status == 2 && !empty($item['reply']) && $item['reply'] == 1) ? 'Sent' : 'Pending';
+                    if ($status == 2) {
+                        $system_status = isset($processing_names[$processing_index]) ? $processing_names[$processing_index] : '';
+                    } else {
+                        $system_status = 'Response waiting';
+                    }
+                }
+
+                $requested_value = isset($item['requested_value']) ? $item['requested_value'] : '';
+                if ($request_type_id == 5 && $requested_value !== '') {
+                    $requested_value = substr_replace(substr_replace($requested_value, '-', -8, 0), '-', -1, 0);
+                }
+
+                $values = array(
+                    isset($item['request_id']) ? $item['request_id'] : '',
+                    isset($item['reference_id']) ? $item['reference_id'] : '',
+                    (!empty($item['user_id']) && isset($user_names_map[$item['user_id']])) ? $user_names_map[$item['user_id']] : '',
+                    isset($item['email_type_name']) ? $item['email_type_name'] : '',
+                    (!empty($item['company_name']) && isset($companies_map[$item['company_name']])) ? $companies_map[$item['company_name']]->company_name : '',
+                    $requested_value,
+                    ($concerned_person_id > 0 && isset($person_names_map[$concerned_person_id])) ? $person_names_map[$concerned_person_id] : '',
+                    isset($item['created_at']) ? $item['created_at'] : '',
+                    $email_status,
+                    $reply,
+                    $system_status,
+                );
+                foreach ($values as $col => $value) {
+                    $sheet->setCellValueExplicitByColumnAndRow($col, $row_no, (string) $value, PHPExcel_Cell_DataType::TYPE_STRING);
+                }
+                $row_no++;
+            }
+
+            foreach (range(0, count($headers) - 1) as $col) {
+                $sheet->getColumnDimension(PHPExcel_Cell::stringFromColumnIndex($col))->setWidth($col == 3 ? 35 : 20);
+            }
+
+            $search_text = preg_replace('/[^A-Za-z0-9\-]/', '', (string) $this->request->query('sSearch'));
+            $filename = 'request_status' . ($search_text !== '' ? '_' . $search_text : '') . '_' . date('Y-m-d_His') . '.xlsx';
+
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Cache-Control: max-age=0, no-store');
+            $writer = PHPExcel_IOFactory::createWriter($excel, 'Excel2007');
+            $writer->save('php://output');
+            exit();
+        } catch (Exception $ex) {
+            $this->template->content = View::factory('templates/user/exception_error_page')
+                    ->bind('exception', $ex);
+        }
+    }
+
+    //update user request status
     public function action_update_user_request_status() {
         //  
         try {
