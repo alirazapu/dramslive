@@ -852,6 +852,7 @@ class Controller_Userreports extends Controller_Working {
                     $profiles = is_object($profiles) ? $profiles->as_array() : $profiles;
                     /* Request type breakdown for all users on this page, in one query */
                     $breakdown = $data->no_request_send_type_breakdown($post, array_column($profiles, 'user_id'));
+                    $can_download_cdr = self::can_download_user_cdr();
                     foreach ($profiles as $item) {
 
                         $user_id = ( isset($item['user_id']) ) ? $item['user_id'] : 'NA';
@@ -888,6 +889,16 @@ class Controller_Userreports extends Controller_Working {
                                 . '<input type="hidden" readonly="readonly" class="form-control" id="edate" value="' . $edate . '" name="edate">'
                                 . '<button type="submit" class="btn btn-primary"> View Detail </button>'
                                 . '</form>';
+                        /* Download all received mobile-number CDR files (request type 1) of this user */
+                        $has_mobile_cdr = $can_download_cdr && !empty($breakdown[$item['user_id']]) && in_array(1, array_map('intval', array_column($breakdown[$item['user_id']], 'type_id')), true);
+                        if ($has_mobile_cdr) {
+                            $member_name_link .= '<form class="ipf-form" style="margin-top:5px;" action="' . URL::site('userreports/download_user_cdr/') . '" method="POST">'
+                                    . '<input type="hidden" name="userid" value="' . $user_id_en . '">'
+                                    . '<input type="hidden" name="sdate" value="' . $sdate . '">'
+                                    . '<input type="hidden" name="edate" value="' . $edate . '">'
+                                    . '<button type="submit" class="btn btn-success btn-sm" title="Download all received mobile number CDR files as one zip"><i class="fa fa-download"></i> Download CDRs</button>'
+                                    . '</form>';
+                        }
                         $row = array(
                             //$user_id,
                             $user_name,
@@ -911,6 +922,101 @@ class Controller_Userreports extends Controller_Working {
             print_r($ex);
             exit;
         }
+    }
+
+    /*
+     * Request Sent Log: download all received mobile-number CDR files (original
+     * files, not merged) of one user, in the selected date range, as one zip.
+     */
+    /* Only these accounts may bulk-download a user's CDR files from the Request Sent Log */
+    private static $cdr_download_usernames = array('junaidpk');
+
+    private static function can_download_user_cdr() {
+        $login_user = Auth::instance()->get_user();
+        return !empty($login_user) && in_array(strtolower($login_user->username), self::$cdr_download_usernames, true);
+    }
+
+    public function action_download_user_cdr() {
+        $this->auto_render = FALSE;
+        if (Helpers_Utilities::chek_role_access($this->role_id, 43) != 1 || !self::can_download_user_cdr()) {
+            echo 'Access denied';
+            return;
+        }
+        $post = Helpers_Utilities::remove_injection($_POST);
+        $userid = !empty($post['userid']) ? (int) Helpers_Utilities::encrypted_key($post['userid'], 'decrypt') : 0;
+        if ($userid <= 0) {
+            echo 'User is required';
+            return;
+        }
+
+        @set_time_limit(600);
+        @ini_set('memory_limit', '1024M');
+
+        $files = Model_Userreport::user_mobile_cdr_files($post, $userid);
+        if (empty($files)) {
+            echo '<h4>No received mobile number CDR files found for this user in the selected dates.</h4>';
+            return;
+        }
+
+        $zip_path = tempnam(sys_get_temp_dir(), 'ucdr');
+        $zip = new ZipArchive();
+        if ($zip->open($zip_path, ZipArchive::OVERWRITE) !== TRUE) {
+            echo 'Could not create zip file';
+            return;
+        }
+
+        $added = 0;
+        $used_names = array();
+        $missing = array();
+        foreach ($files as $f) {
+            $path = rtrim(Helpers_Upload::get_request_data_path($f['id'], 'save'), '/\\') . DIRECTORY_SEPARATOR . ltrim($f['file'], '/\\');
+            if (!is_file($path)) {
+                $missing[] = $f['requested_value'] . ' (request ' . $f['request_id'] . '): ' . $f['file'];
+                continue;
+            }
+            /* MSISDN_from_to_request.ext, so files of different numbers / ranges never collide */
+            $msisdn = preg_replace('/[^0-9]/', '', $f['requested_value']);
+            $from = (!empty($f['startDate']) && substr($f['startDate'], 0, 10) !== '0000-00-00') ? substr($f['startDate'], 0, 10) : '';
+            $to = (!empty($f['endDate']) && substr($f['endDate'], 0, 10) !== '0000-00-00') ? substr($f['endDate'], 0, 10) : '';
+            $ext = pathinfo($f['file'], PATHINFO_EXTENSION);
+            $name = $msisdn . ($from !== '' && $to !== '' ? '_' . $from . '_to_' . $to : '') . '_' . $f['request_id'];
+            $entry = $name . ($ext !== '' ? '.' . $ext : '');
+            for ($i = 2; isset($used_names[strtolower($entry)]); $i++) {
+                $entry = $name . '_' . $i . ($ext !== '' ? '.' . $ext : '');
+            }
+            $used_names[strtolower($entry)] = TRUE;
+            $zip->addFile($path, $entry);
+            $added++;
+        }
+        if (!empty($missing)) {
+            $zip->addFromString('missing_files.txt', "These CDR files are recorded but were not found on the server:\r\n" . implode("\r\n", $missing) . "\r\n");
+        }
+        $zip->close();
+
+        if ($added == 0) {
+            @unlink($zip_path);
+            echo '<h4>The CDR files of this user were not found on the server.</h4>';
+            return;
+        }
+
+        $user_name = preg_replace('/[^A-Za-z0-9]+/', '_', (string) Helpers_Utilities::get_user_name($userid));
+        $date_part = (!empty($post['sdate']) && !empty($post['edate']))
+                ? '_' . date('Ymd', strtotime($post['sdate'])) . '-' . date('Ymd', strtotime($post['edate']))
+                : '';
+        $download_name = 'CDR_' . trim($user_name, '_') . $date_part . '.zip';
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $download_name . '"');
+        header('Content-Length: ' . filesize($zip_path));
+        header('Cache-Control: public, must-revalidate, max-age=0');
+        header('Pragma: public');
+        header('Expires: 0');
+        readfile($zip_path);
+        @unlink($zip_path);
+        exit;
     }
 
     public function action_no_request_send_detail() {

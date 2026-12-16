@@ -62,17 +62,7 @@ class Controller_Email extends Controller_Working
                 // Loop selects multiple companies — we save the file ONCE
                 // and reference the same path on every per-company row so
                 // analysts don't end up with duplicate copies on disk.
-                $req_attachment = '';
-                if (!empty($_FILES['rqtfile']) && !empty($_FILES['rqtfile']['name'])) {
-                    if (!is_dir(REQUESTED_ATTACHMENTS)) {
-                        @mkdir(REQUESTED_ATTACHMENTS, 0755, true);
-                    }
-                    $stamp    = date('YmdHis');
-                    $ext      = pathinfo($_FILES['rqtfile']['name'], PATHINFO_EXTENSION);
-                    $filename = 'rqtuser' . $stamp . '.' . $ext;
-                    Upload::save($_FILES['rqtfile'], $filename, REQUESTED_ATTACHMENTS);
-                    $req_attachment = REQUESTED_ATTACHMENTS . $filename;
-                }
+                $req_attachment = $this->save_requested_attachment();
 
                 // SCOM-only attachments (Copy of FIR + Cover Letter).
                 // Stored once on disk and the two paths are pipe-joined
@@ -326,6 +316,24 @@ class Controller_Email extends Controller_Working
     }
 
 
+    // Saves the optional "Requested Attachment" (rqtfile) from the
+    // user-side request forms and returns its path for
+    // user_request.file_name, or '' when no file was sent.
+    private function save_requested_attachment()
+    {
+        if (empty($_FILES['rqtfile']) || empty($_FILES['rqtfile']['name'])) {
+            return '';
+        }
+        if (!is_dir(REQUESTED_ATTACHMENTS)) {
+            @mkdir(REQUESTED_ATTACHMENTS, 0755, true);
+        }
+        $stamp    = date('YmdHis');
+        $ext      = pathinfo($_FILES['rqtfile']['name'], PATHINFO_EXTENSION);
+        $filename = 'rqtuser' . $stamp . '.' . $ext;
+        Upload::save($_FILES['rqtfile'], $filename, REQUESTED_ATTACHMENTS);
+        return REQUESTED_ATTACHMENTS . $filename;
+    }
+
     // request nadra verisis
     public function action_requestnadraverisis()
     {
@@ -354,6 +362,7 @@ class Controller_Email extends Controller_Working
                     $concerned_person_id = (!empty($_POST['person_id']) ? $_POST['person_id'] : '');
                     $endDate = 0;
                     $startDate = 0;
+                    $req_attachment = $this->save_requested_attachment();
                     $reference_number = Model_Email::user_request($reference_id, $user_id, $request_type, $company_name, $status, $requested_value, $concerned_person_id, $projectids, $startDate, $endDate, $reason, 0, $req_attachment);
                     $to = 'Technical Support Team';
                     $subject = 'Nadra Verysis';

@@ -2258,47 +2258,12 @@ class Model_Userreport {
         }
 
 
-        $login_user = Auth::instance()->get_user();
         $DB = Database::instance();
-        $permission = Helpers_Utilities::get_user_permission($login_user->id);
-        $login_user_profile = Helpers_Profile::get_user_perofile($login_user->id);
-        $posting = $login_user_profile->posted;
-
-        $where_clause = "where 1";
-        
-
-        if ($permission == 3 || $permission == 2) {
-            $result = explode('-', $posting);
-            switch ($result[0]) {
-                case 'h':
-                    if ($permission == 3) {
-                        //H.Q Exective
-                        $where_clause = "where t1.user_id IN (SELECT u1.user_id FROM users_profile as u1 join roles_users as u2 on u2.user_id = u1.user_id where (u2.role_id not in (1,2,3) || u2.user_id = {$login_user->id}) ) ";
-                    } else {
-                          if ((in_array($login_user->id, [842, 137, 2031, 2603]))) {  //developer technical support requests                       
-                             $where_clause = " where 1 ";
-                        }else{
-                             $where_clause = " where t1.user_id not IN (842, 137, 2031, 2603) "; 
-                        }
-                    }
-                    break;
-                case 'r':
-                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.region_id = $result[1] ) ";
-                    break;
-                case 'd':
-                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.posted ='d-$result[1]' )";
-                    break;
-                case 'p':
-                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.posted = 'p-$result[1]' )";
-                    break;
-            }
-        } elseif ($permission == 4) {
-            $where_clause = "where t1.user_id  = {$login_user->id}";
-        }
+        $where_clause = self::request_send_scope_where();
 
         /* For Total Record Count */
         if ($count == 'true') {
-            $sql = "SELECT  COUNT(DISTINCT t1.user_id) as count   
+            $sql = "SELECT  COUNT(DISTINCT t1.user_id) as count
                                FROM user_request as t1
                                join users_profile as t2 on t2.user_id = t1.user_id
                                {$where_clause}
@@ -2323,6 +2288,77 @@ class Model_Userreport {
             $members = $DB->query(Database::SELECT, $sql, FALSE);
             return $members;
         }
+    }
+
+    /*
+     * Which users' requests the logged-in user may see on the Request Sent Log
+     * (HQ / region / district / police station / own only). Filters on t1.user_id.
+     */
+    public static function request_send_scope_where() {
+        $login_user = Auth::instance()->get_user();
+        $permission = Helpers_Utilities::get_user_permission($login_user->id);
+        $login_user_profile = Helpers_Profile::get_user_perofile($login_user->id);
+        $posting = $login_user_profile->posted;
+
+        $where_clause = "where 1";
+
+        if ($permission == 3 || $permission == 2) {
+            $result = explode('-', $posting);
+            switch ($result[0]) {
+                case 'h':
+                    if ($permission == 3) {
+                        //H.Q Exective
+                        $where_clause = "where t1.user_id IN (SELECT u1.user_id FROM users_profile as u1 join roles_users as u2 on u2.user_id = u1.user_id where (u2.role_id not in (1,2,3) || u2.user_id = {$login_user->id}) ) ";
+                    } else {
+                          if ((in_array($login_user->id, [842, 137, 2031, 2603]))) {  //developer technical support requests
+                             $where_clause = " where 1 ";
+                        }else{
+                             $where_clause = " where t1.user_id not IN (842, 137, 2031, 2603) ";
+                        }
+                    }
+                    break;
+                case 'r':
+                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.region_id = $result[1] ) ";
+                    break;
+                case 'd':
+                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.posted ='d-$result[1]' )";
+                    break;
+                case 'p':
+                    $where_clause = "where t1.user_id IN (SELECT user_id FROM users_profile as u1 WHERE u1.posted = 'p-$result[1]' )";
+                    break;
+            }
+        } elseif ($permission == 4) {
+            $where_clause = "where t1.user_id  = {$login_user->id}";
+        }
+        return $where_clause;
+    }
+
+    /*
+     * Received mobile-number CDR files (request type 1) of one user, same date
+     * filter and permission scope as no_request_send. Oldest first.
+     */
+    public static function user_mobile_cdr_files($data, $userid) {
+        $userid = (int) $userid;
+        if ($userid <= 0) {
+            return array();
+        }
+        $where_date = " ";
+        if (!empty($data['sdate']) && !empty($data['edate'])) {
+            $start_date = date('Y-m-d', strtotime($data['sdate'])) . " 00:00:00";
+            $end_date = date('Y-m-d', strtotime($data['edate'])) . " 23:59:59";
+            $where_date = " and (t1.created_at >= '{$start_date}' and t1.created_at <= '{$end_date}') ";
+        }
+        $where_clause = self::request_send_scope_where();
+        $sql = "SELECT f.id, f.file, t1.request_id, t1.requested_value, t1.startDate, t1.endDate
+                FROM user_request as t1
+                join files as f on f.request_id = t1.request_id
+                {$where_clause}
+                and t1.user_id = {$userid}
+                and t1.user_request_type_id = 1
+                and f.is_deleted = 0
+                {$where_date}
+                ORDER BY f.id asc";
+        return DB::query(Database::SELECT, $sql)->execute()->as_array();
     }
 
     /*

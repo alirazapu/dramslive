@@ -158,6 +158,25 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="col-sm-12" id="rqtfile_div">
+                                <div class="form-group">
+                                    <label for="rqtfile" class="control-label">Requested Attachment</label>
+                                    <!-- See cdrmsisdn.php for the full
+                                         explanation; behaviour is owned
+                                         by dist/js/requested_attachment.js. -->
+                                    <div class="rqt-paste-zone" tabindex="0">
+                                        <div class="rqt-hint">
+                                            <i class="fa fa-paperclip"></i>
+                                            Click to choose a file, drop one here, or
+                                            <kbd>Ctrl</kbd>+<kbd>V</kbd> to paste a screenshot.
+                                        </div>
+                                        <input type="file"
+                                               accept=".jpeg,.jpg,.gif,.png,.pdf,.doc,.docx,.xls,.xlsx"
+                                               id="rqtfile" name="rqtfile">
+                                        <div class="rqt-preview"></div>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="form-group" id="submit_div">
                                 <div class="col-sm-12">
                                     <button  id="userrequestbtn" type="button" onclick="submitrequestform()" class="btn btn-primary pull-right" style="margin-top:10px" >Submit</button>
@@ -174,6 +193,7 @@
 </section>
 <!-- /.content -->
 <script src="<?php echo URL::base() . 'plugins/select2/select2.full.min.js'; ?>"></script>
+<script src="<?php echo URL::base() . 'dist/js/requested_attachment.js'; ?>"></script>
 <script>
         $('#userrequest').one('submit', function () {
             $(this).find('input[type="submit"]').attr('disabled', 'disabled');
@@ -455,10 +475,10 @@
     }
              //user request form submit via ajax
              function submitrequestform(){                    
-                 //var formData = $('#userrequest').serialize();
-                 var formData = $("#userrequest").serializeArray();
-                 //var formData = new FormData();
-                 var url = $("#redirect_url").val();                 
+                 // FormData (not serializeArray) so the optional
+                 // "Requested Attachment" file rides the POST.
+                 var formData = new FormData($("#userrequest")[0]);
+                 var url = $("#redirect_url").val();
                  if ($('#userrequest').valid())
                  {
 //                    var duration = duration_check();
@@ -470,6 +490,9 @@
                                 type: 'POST',
                                 url: "<?php echo URL::site('email/send') ?>",
                                 data: formData,
+                                processData: false,
+                                contentType: false,
+                                cache: false,
                                 success: function (result) {
                                     $("#preloader").hide();
                                     if (result == 1) {
