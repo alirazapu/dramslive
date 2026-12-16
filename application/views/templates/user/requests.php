@@ -44,6 +44,9 @@ if (!empty($_GET['req'])) {
                 <div class="box">
                     <div class="box-header">
                         <h3 class="box-title"><i class="fa fa-search"></i> Request Status</h3>
+                        <div class="box-tools pull-right">
+                            <button type="button" class="btn btn-success btn-sm" onclick="exportRequests()" title="Export the records matching the current search to Excel"><i class="fa fa-file-excel-o"></i> Export to Excel</button>
+                        </div>
                     </div>
                     <?php
                     if (!empty($message)) {
@@ -61,6 +64,7 @@ if (!empty($_GET['req'])) {
                                 <tr>
                                     <th>User</th>
                                     <th>Request Type</th>
+                                    <th>Requested Number</th>
                                     <th class="no-sort">Company</th>
                                     <th class="no-sort">Reason</th>
                                     <th>Date</th>
@@ -76,6 +80,7 @@ if (!empty($_GET['req'])) {
                                 <tr>
                                     <th>User</th>
                                     <th>Request Type</th>
+                                    <th>Requested Number</th>
                                     <th>Company</th>
                                     <th>Reason</th>
                                     <th>Date</th>
@@ -195,7 +200,7 @@ if (!empty($_GET['req'])) {
             oSettings.oApi._fnDraw(oSettings);
         };
         objDT = $('#requeststatus').dataTable(
-            {"aaSorting": [[4, "desc"]],
+            {"aaSorting": [[5, "desc"]],
                 "bPaginate": true,
                 "bProcessing": true,
                 //"bStateSave": true,
@@ -244,6 +249,18 @@ if (!empty($_GET['req'])) {
         $("#requestvalue").val(requestedvalue);
         $("#fixerror").submit();
         //alert($("#receivedbody").val());
+    }
+    // Export what the grid currently shows: same name/date/type filters as
+    // the grid's ajax source, plus its search box text and sort.
+    function exportRequests() {
+        var settings = objDT.fnSettings();
+        var params = {sSearch: settings.oPreviousSearch.sSearch || ''};
+        if (settings.aaSorting && settings.aaSorting.length) {
+            params.iSortCol_0 = settings.aaSorting[0][0];
+            params.sSortDir_0 = settings.aaSorting[0][1];
+        }
+        window.location.href = "<?php echo URL::site('adminrequest/ajaxadminsentrequests_export?name=' . $name_encrypted . $dquery, TRUE); ?>"
+            + '&' + $.param(params);
     }
     function clearSearch() {
         window.location.href = '<?php echo URL::site('adminrequest/admin_request_status1', TRUE); ?>';

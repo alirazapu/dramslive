@@ -890,9 +890,12 @@ public static function get_person_for_dashboard_perofile($person_id)
                              where t1.person_id = {$pid} LIMIT 1";
         $results = $DB->query(Database::SELECT, $sql, TRUE)->current();
         $data_path = !empty($results->person_download_data_path) ? $results->person_download_data_path : '';
-        $server = !empty($results->server_name) ? $results->server_name : '';
-
-        return $server . $data_path;
+        if ($data_path === '') {
+            return '';
+        }
+        // server_name still holds the old host (http://ctd.drams.com/) for
+        // every row; build the link on the current host instead.
+        return Helpers_Upload::data_download_url($data_path);
     }
 
     /*

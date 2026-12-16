@@ -99,7 +99,7 @@ abstract class Helpers_Aiesapi {
             return $request_save_data_path;
         } else {
             //alias for download only
-            $request_download_data_path = $serverdata['server_name'] . $serverdata['request_download_data_path'] . $folder_range . '/';
+            $request_download_data_path = Helpers_Upload::data_download_url($serverdata['request_download_data_path']) . $folder_range . '/';
 
             return $request_download_data_path;
         }

@@ -496,10 +496,21 @@ class Controller_Adminrequest extends Controller_Working
                         $user_request .= '</b></span>';
                         $company_name = '<span><b>';
                         $company_name .= (isset($item['company_name']) && !empty($item['company_name'])) ? Helpers_Utilities::get_companies_data($item['company_name'])->company_name : '--';
-                        $company_name .= '</b></span><br><span>';
-                        $company_name .= (isset($item['requested_value']) && !empty($item['requested_value'])) ? $item['requested_value'] : '--';
-                        $company_name .= '</span>';
+                        $company_name .= '</b></span>';
                         $requested_value = (isset($item['requested_value'])) ? $item['requested_value'] : 'NA';
+                        $requested_numbers = Model_AdminRequest::requested_numbers($item);
+                        if (empty($requested_numbers)) {
+                            $requested_value_cell = '--';
+                        } else {
+                            // Bulk requests can carry dozens of numbers: show 5, rest in the tooltip
+                            $shown = array_slice($requested_numbers, 0, 5);
+                            $requested_value_cell = '<b>' . implode('<br>', array_map('HTML::chars', $shown)) . '</b>';
+                            if (count($requested_numbers) > 5) {
+                                $requested_value_cell .= '<br><span class="label label-default" title="'
+                                    . HTML::chars(implode(', ', $requested_numbers)) . '">+'
+                                    . (count($requested_numbers) - 5) . ' more</span>';
+                            }
+                        }
                         $reply = (isset($item['reply'])) ? $item['reply'] : 0;
                         $reason = (isset($item['reason'])) ? $item['reason'] : 'NA';
 
@@ -617,6 +628,7 @@ class Controller_Adminrequest extends Controller_Working
                             $user_name,
 //                      $user_role_name,
                             $user_request,
+                            $requested_value_cell,
                             $company_name,
                             $reason,
                             $created_at,
@@ -645,6 +657,120 @@ class Controller_Adminrequest extends Controller_Working
             error_log("[" . date('c') . "] action_ajaxadminsentrequests exception: " . $ex->getMessage());
         }
     } //ajax call for data requests
+
+    const ADMIN_REQUESTS_EXPORT_MAX_ROWS = 20000;
+
+    /*
+     * Excel export of adminrequest/requests: the same rows the grid
+     * (action_ajaxadminsentrequests) shows for the current name, dates,
+     * search box and sort, without paging.
+     */
+    public function action_ajaxadminsentrequests_export()
+    {
+        try {
+            if (!Auth::instance()->logged_in()) {
+                $this->template->content = View::factory('templates/user/access_denied');
+                return;
+            }
+            $post = Session::instance()->get('request_status_post', array());
+            $post = array_merge($post, $_GET);
+            unset($post['iDisplayStart'], $post['iDisplayLength']);
+            if (empty($post['sSortDir_0']) || !in_array(strtolower($post['sSortDir_0']), array('asc', 'desc'), TRUE)) {
+                $post['iSortCol_0'] = '5';
+                $post['sSortDir_0'] = 'desc';
+            }
+            $post = Helpers_Utilities::remove_injection($post);
+
+            $data = new Model_AdminRequest();
+            $rows_count = (int) $data->admin_sent_request_single_user($post, 'true');
+            if ($rows_count > self::ADMIN_REQUESTS_EXPORT_MAX_ROWS) {
+                $this->auto_render = FALSE;
+                echo 'Too many records to export (' . number_format($rows_count) . '). '
+                    . 'Please narrow the search to ' . number_format(self::ADMIN_REQUESTS_EXPORT_MAX_ROWS) . ' records or fewer and try again.';
+                return;
+            }
+            $profiles = $data->admin_sent_request_single_user($post, 'false');
+
+            $user_ids = array();
+            foreach ($profiles as $item) {
+                if (!empty($item['user_id'])) {
+                    $user_ids[] = $item['user_id'];
+                }
+            }
+            $user_names_map = Helpers_Utilities::get_user_names_by_ids($user_ids);
+            $companies_map = Helpers_Utilities::get_companies_map_by_mnc();
+
+            $email_status_names = array(0 => 'Request in Queue', 1 => 'Request Send', 2 => 'Email Received', 3 => 'Email Sending Error', 4 => 'Request Rejected');
+            $nadra_status_names = array(0 => 'Request In Queue', 1 => 'Request Send', 2 => 'Request Completed', 3 => 'Request Error');
+
+            $headers = array('Request ID', 'Reference No', 'User', 'Request Type', 'Requested Number', 'Company', 'Reason', 'Date', 'E-Mail Status');
+
+            set_time_limit(300);
+            // Loads the PHPExcel autoloader as a side effect
+            new Spreadsheet();
+            PHPExcel_Settings::setCacheStorageMethod(PHPExcel_CachedObjectStorageFactory::cache_in_memory_gzip);
+            $excel = new PHPExcel();
+            $sheet = $excel->getActiveSheet();
+            $sheet->setTitle('Requests');
+
+            foreach ($headers as $col => $title) {
+                $sheet->setCellValueExplicitByColumnAndRow($col, 1, $title, PHPExcel_Cell_DataType::TYPE_STRING);
+            }
+            $last_col = PHPExcel_Cell::stringFromColumnIndex(count($headers) - 1);
+            $sheet->getStyle('A1:' . $last_col . '1')->getFont()->setBold(TRUE);
+            $sheet->freezePane('A2');
+
+            $row_no = 2;
+            foreach ($profiles as $item) {
+                $request_type_id = isset($item['user_request_type_id']) ? (int) $item['user_request_type_id'] : 0;
+                $status = isset($item['status']) ? (int) $item['status'] : 0;
+                $names = ($request_type_id == 8) ? $nadra_status_names : $email_status_names;
+
+                $values = array(
+                    isset($item['request_id']) ? $item['request_id'] : '',
+                    isset($item['reference_id']) ? $item['reference_id'] : '',
+                    (!empty($item['user_id']) && isset($user_names_map[$item['user_id']])) ? $user_names_map[$item['user_id']] : '',
+                    isset($item['email_type_name']) ? $item['email_type_name'] : '',
+                    implode(', ', Model_AdminRequest::requested_numbers($item)),
+                    (!empty($item['company_name']) && isset($companies_map[$item['company_name']])) ? $companies_map[$item['company_name']]->company_name : '',
+                    isset($item['reason']) ? $item['reason'] : '',
+                    isset($item['created_at']) ? $item['created_at'] : '',
+                    isset($names[$status]) ? $names[$status] : '',
+                );
+                // Strings, so long numbers (MSISDN, IMEI, CNIC) keep every digit
+                foreach ($values as $col => $value) {
+                    $sheet->setCellValueExplicitByColumnAndRow($col, $row_no, (string) $value, PHPExcel_Cell_DataType::TYPE_STRING);
+                }
+                $row_no++;
+            }
+
+            foreach (range(0, count($headers) - 1) as $col) {
+                $sheet->getColumnDimension(PHPExcel_Cell::stringFromColumnIndex($col))->setWidth($col == 6 ? 45 : 20);
+            }
+
+            $filename = 'requests_' . date('Y-m-d_His') . '.xlsx';
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Cache-Control: max-age=0, no-store');
+            $writer = PHPExcel_IOFactory::createWriter($excel, 'Excel2007');
+            $writer->save('php://output');
+            exit();
+        } catch (Exception $ex) {
+            Model_ErrorLog::log(
+                'action_ajaxadminsentrequests_export',
+                $ex->getMessage(),
+                [],
+                $ex->getTraceAsString(),
+                'exception',
+                'export'
+            );
+            $this->template->content = View::factory('templates/user/exception_error_page')
+                ->bind('exception', $ex);
+        }
+    }
 
     public function action_ajaxusersentrequests()
     {

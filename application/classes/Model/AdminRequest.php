@@ -332,6 +332,39 @@ class Model_AdminRequest
 
     /* Admin request status Ajax Call */
 
+    /*
+     * The number(s) an admin request asked about. Most admin_request rows
+     * leave requested_value empty: the numbers live only in the email body
+     * the admin wrote (one per line, or a table for bulk CDR/IMEI requests).
+     * Picks out mobile numbers, IMEIs and CNICs (10-16 digits, or the
+     * dashed 0300-1234567 / 12345-1234567-1 forms), keeping first-seen order.
+     */
+    public static function requested_numbers($item)
+    {
+        if (!empty($item['requested_value'])) {
+            return array($item['requested_value']);
+        }
+        // Body first; some admins typed the number in the subject instead
+        foreach (array('message_body', 'message_subject') as $field) {
+            $html = isset($item[$field]) ? (string) $item[$field] : '';
+            // Space before tags so numbers in adjacent cells stay apart
+            $html = preg_replace('~<(/?)(td|th|tr|p|br|div|li)\b~i', ' <$1$2', $html);
+            $text = html_entity_decode(strip_tags($html), ENT_QUOTES, 'UTF-8');
+            preg_match_all('/(?<![\d-])(\d{5}-\d{7}-\d|\d{4}-\d{7}|\+?\d{10,16})(?![\d-])/', $text, $m);
+            $numbers = array();
+            foreach ($m[1] as $n) {
+                $n = ltrim($n, '+');
+                if (!in_array($n, $numbers, TRUE)) {
+                    $numbers[] = $n;
+                }
+            }
+            if (!empty($numbers)) {
+                return $numbers;
+            }
+        }
+        return array();
+    }
+
     public static function admin_sent_request_single_user($data, $count)
     {
 
@@ -401,14 +434,14 @@ class Model_AdminRequest
                 case "1":
                     $order_by_param = "user_request_type_id";
                     break;
-                case "4":
-                    $order_by_param = "created_at";
+                case "2":
+                    $order_by_param = "requested_value";
                     break;
                 case "5":
-                    $order_by_param = "status";
+                    $order_by_param = "created_at";
                     break;
-                case "7":
-                    $order_by_param = "processing_index";
+                case "6":
+                    $order_by_param = "status";
                     break;
             }
         }
@@ -424,9 +457,10 @@ class Model_AdminRequest
         $order_by = " order by " . $order_by_param . " " . $order_by_type . " ";
 
         /* Starting and Ending Lenght (size) */
+        // No paging (the Excel export) means every matching row.
+        $limit = '';
         if (isset($data['iDisplayStart']) && isset($data['iDisplayLength'])) {
-            $limit = " limit " . $data['iDisplayStart'] . ", " . $data['iDisplayLength'];
-            // $limit= " limit 10";
+            $limit = " limit " . (int) $data['iDisplayStart'] . ", " . (int) $data['iDisplayLength'];
         }
 
         /* Search via table */
@@ -438,9 +472,9 @@ class Model_AdminRequest
             $users_array = DB::query(Database::SELECT, $sql)->execute()->as_array();
             $request_array = implode(', ', array_values(array_column($users_array, 'id')));
             if (!empty($request_array))
-                $search = "and ( t1.user_id in ({$request_array}) or t1.requested_value like '%{$data['sSearch']}%' or t1.request_id like '%{$data['sSearch']}%')";
+                $search = "and ( t1.user_id in ({$request_array}) or t1.requested_value like '%{$data['sSearch']}%' or em.message_body like '%{$data['sSearch']}%' or t1.request_id like '%{$data['sSearch']}%')";
             else {
-                $search = "and (t1.user_id = null or t1.requested_value like '%{$data['sSearch']}%' or t1.request_id like '%{$data['sSearch']}%' or t1.reference_id like '%{$data['sSearch']}%' or t2.email_type_name like '%{$data['sSearch']}%')";
+                $search = "and (t1.user_id = null or t1.requested_value like '%{$data['sSearch']}%' or em.message_body like '%{$data['sSearch']}%' or t1.request_id like '%{$data['sSearch']}%' or t1.reference_id like '%{$data['sSearch']}%' or t2.email_type_name like '%{$data['sSearch']}%')";
             }
         } else {
             $search = "";
@@ -560,8 +594,8 @@ class Model_AdminRequest
                                 join email_templates_type as t2 
                                 on t1.user_request_type_id = t2.id
                                 join admin_email_messages as em on em.message_id = t1.message_id
-                                {$search}
                                 {$where_clause}
+                                {$search}
                                 {$search_req_id}
                                 {$and_status}    
                                 {$and_reply}    
@@ -578,7 +612,7 @@ class Model_AdminRequest
             return $members['count'];
         } /*  Fetch all Records */ else {
             $sql = "SELECT t1.user_request_type_id, t1.reference_id, t1.reply,t1.company_name, t1.reason, request_id,user_request_type_id, user_id, email_type_name, requested_value,
-                    created_at, status, processing_index,t1.request_priority, em.message_id,em.received_file_path,em.received_body, em.message_subject, em.sender_id FROM 
+                    created_at, status, processing_index,t1.request_priority, em.message_id,em.message_body,em.received_file_path,em.received_body, em.message_subject, em.sender_id FROM 
                                 admin_request as t1 
                                 join email_templates_type as t2                                 
                                 on t1.user_request_type_id = t2.id                       

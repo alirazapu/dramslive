@@ -1566,6 +1566,28 @@ abstract class Helpers_Upload {
         return $server_details;
     }
 
+    // Turns a stored download path into a full URL on the current host.
+    // The DB stores paths like "dramsfiles/persons-data/..." which only
+    // resolve on sites whose DocumentRoot is htdocs/drams; the Apache
+    // aliases in httpd.conf serve the same folders on every vhost, so map
+    // onto those. The stored server_name host (old domain) is ignored.
+    public static function data_download_url($path) {
+        $path = ltrim((string) $path, '/');
+        $aliases = array(
+            'dramsfiles/persons-data/'      => 'download-persons-data/',
+            'dramsfiles/requests-data/'     => 'dwd-rqsts-data/',
+            'dramsfiles/finger-print-data/' => 'download-finger-print-data/',
+            'dramsfiles/branchlessbanking/' => 'download-branchless-bank-data/',
+        );
+        foreach ($aliases as $stored => $alias) {
+            if (strpos($path, $stored) === 0) {
+                $path = $alias . substr($path, strlen($stored));
+                break;
+            }
+        }
+        return URL::base() . $path;
+    }
+
     //this helper will provide server details to upload cdr data
     public static function server_details_for_request_data($id) {
          $server_details = array();
@@ -1679,7 +1701,7 @@ abstract class Helpers_Upload {
             return $request_save_data_path;
         } else {
             //alias for download only
-            $request_download_data_path =  $serverdata['server_name'] .$serverdata['request_download_data_path'] . $folder_range . DS;
+            $request_download_data_path =  Helpers_Upload::data_download_url($serverdata['request_download_data_path']) . $folder_range . DS;
         
             return $request_download_data_path;
         }
