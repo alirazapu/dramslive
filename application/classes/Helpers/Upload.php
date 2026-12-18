@@ -1348,7 +1348,10 @@ abstract class Helpers_Upload {
                 }
             }
         }else {
-
+            // Zong (company 4). Same time limit as the other telcos' branch above: a large CDR
+            // (e.g. 37k rows) runs past the server's 120 s max_execution_time, PHP kills the run
+            // and the request never finishes. Helpers_ParseGuard still releases a run that hangs.
+            set_time_limit(0);
 
             $reader = ReaderFactory::create(Type::XLSX); // for XLSX files
             //$reader = ReaderFactory::create(Type::CSV); // for CSV files
