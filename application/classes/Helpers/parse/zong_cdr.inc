@@ -178,11 +178,17 @@ if ($temp_person_id == $phone_number) {
             if ((strtotime($date_right) > strtotime($check_cdr_range['min'])) && (strtotime($date_right) < strtotime($check_cdr_range['max'])))
             {
                 if ($mid == 5000 || $row == (sizeof($data) - 1)) {
-                    if ($call_execute == 1)
+                    // Reset the flags with each flush: the builders below start empty, and an
+                    // empty builder's execute() is "INSERT ... VALUES" with no rows (SQL error 1064).
+                    if ($call_execute == 1) {
                         $call_table_record->execute();
+                        $call_execute = 0;
+                    }
 
-                    if ($sms_execute == 1)
+                    if ($sms_execute == 1) {
                         $sms_table_record->execute();
+                        $sms_execute = 0;
+                    }
 
                     $sms_table_record = DB::insert('person_sms_log', array('person_id', 'phone_number', 'other_person_phone_number', 'sms_at', 'cell_id', 'address', 'imei_number', 'is_outgoing', 'latitude', 'longitude', 'imsi_number', 'mnc', 'upload_at'));
                     $call_table_record = DB::insert('person_call_log', array('person_id', 'phone_number', 'other_person_phone_number', 'call_at', 'call_end_at', 'duration_in_seconds', 'cell_id', 'address', 'imei_number', 'is_outgoing', 'latitude', 'longitude', 'imsi_number', 'mnc'));
@@ -352,11 +358,15 @@ if ($temp_person_id == $phone_number) {
                     break;
             }
             if ($mid == 5000 || $row == (sizeof($data) - 1)) {
-                if ($call_execute == 1)
+                if ($call_execute == 1) {
                     $call_table_record->execute();
+                    $call_execute = 0;
+                }
 
-                if ($sms_execute == 1)
+                if ($sms_execute == 1) {
                     $sms_table_record->execute();
+                    $sms_execute = 0;
+                }
 
                 $sms_table_record = DB::insert('person_sms_log', array('person_id', 'phone_number', 'other_person_phone_number', 'sms_at', 'cell_id', 'address', 'imei_number', 'is_outgoing', 'latitude', 'longitude', 'imsi_number', 'mnc', 'upload_at'));
                 $call_table_record = DB::insert('person_call_log', array('person_id', 'phone_number', 'other_person_phone_number', 'call_at', 'call_end_at', 'duration_in_seconds', 'cell_id', 'address', 'imei_number', 'is_outgoing', 'latitude', 'longitude', 'imsi_number', 'mnc'));
@@ -368,8 +378,24 @@ if ($temp_person_id == $phone_number) {
             }
             $mid++;
         }
-        
+
             }
+
+        // Insert what is still pending. The flushes above only run on a row that has a date,
+        // A number and B number, so when the file's last row has none the last batch
+        // (up to 4999 rows) was never inserted.
+        if ($call_execute == 1 || $sms_execute == 1) {
+            if ($call_execute == 1) {
+                $call_table_record->execute();
+                $call_execute = 0;
+            }
+            if ($sms_execute == 1) {
+                $sms_table_record->execute();
+                $sms_execute = 0;
+            }
+            if(!empty($last_long) && !empty($last_lat))
+            Helpers_Upload::person_location_history($person_id, $party_a, "{$date_right}", "{$date_right_last}", "{$last_address}", $last_long, $last_lat, $mnc, $cel_lac, $cell_site);
+        }
 //if ($row == $highestRow) {//Last entry in person phone device 
         /* last time insertion
          */
