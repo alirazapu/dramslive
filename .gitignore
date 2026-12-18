@@ -29,3 +29,4 @@ application/config/databank.local.php
 
 # Gateway-down alert throttle stamp (runtime state)
 application/cache/whatsapp_gateway_alert.txt
+application/cache/parse_guard/

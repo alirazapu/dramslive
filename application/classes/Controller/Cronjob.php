@@ -204,6 +204,10 @@ class Controller_Cronjob extends Controller {
 
         }
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_sub');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $mobile_number = '';
                 $name = '';
@@ -433,8 +437,8 @@ class Controller_Cronjob extends Controller {
                 }  
                 }
 
-            } catch (Exception $e) {
-                $error_msg   = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg   = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 $body_sample = substr($data['received_body'] ?? $data['received_body_raw'] ?? '', 0, 800);
                 Model_ErrorLog::log(
@@ -494,6 +498,10 @@ class Controller_Cronjob extends Controller {
 //         
           } 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_loc');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             
 //   if(!empty($login_user->id) && $login_user->id==138){
 //         echo '<pre>'; print_r(count($parse_data));         
@@ -596,8 +604,8 @@ class Controller_Cronjob extends Controller {
                        // exit;
                     }
                 }
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -657,6 +665,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_nic');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
 
                 $not_found_for_telenor = 0;
@@ -735,8 +747,8 @@ class Controller_Cronjob extends Controller {
                     }
                 }
                 }
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -787,6 +799,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_high');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -872,8 +888,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -918,6 +934,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1003,8 +1023,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1046,6 +1066,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_1');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1134,8 +1158,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1177,6 +1201,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_7');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1262,8 +1290,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1306,6 +1334,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_3');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1417,8 +1449,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1460,6 +1492,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_6');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $not_found_for_telenor = 0;
                 $phone_data['company_name'] = $data['company_name'];
@@ -1551,8 +1587,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1594,6 +1630,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
 
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_phone_4');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1679,8 +1719,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
@@ -1721,6 +1761,10 @@ class Controller_Cronjob extends Controller {
         $parse_data = DB::query(Database::SELECT, $sql)->execute()->as_array();
         $not_fount = 0;
         foreach ($parse_data as $data) {
+            // Stops one request that keeps killing PHP from blocking this queue (see Helpers_ParseGuard).
+            $guard = Helpers_ParseGuard::begin($data['request_id'], 'cron_parse_imei');
+            if ($guard === Helpers_ParseGuard::STOP) { return; }
+            if ($guard === Helpers_ParseGuard::SKIP) { continue; }
             try {
                 $phone_data['company_name'] = $data['company_name'];
                 $phone_data['phone_number'] = $data['requested_value'];
@@ -1770,8 +1814,8 @@ class Controller_Cronjob extends Controller {
                 /* }else{                    
                   $reference_number = Model_Email::email_status($reference_number, 2, 3);
                   } */
-            } catch (Exception $e) {
-                $error_msg = $e->getMessage();
+            } catch (Throwable $e) {
+                $error_msg = Helpers_ParseGuard::describe($e);
                 $error_trace = $e->getTraceAsString();
                 
                 Model_ErrorLog::log(
